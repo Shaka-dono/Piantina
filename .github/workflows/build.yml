@@ -1,0 +1,32 @@
+name: Build Windows EXE
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Estrai lo zip
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -Path . -Filter *.zip -Recurse | Select-Object -First 1
+          if (-not $zip) { throw "Nessuno zip trovato nel repository" }
+          Expand-Archive -Path $zip.FullName -DestinationPath app_src -Force
+          $pkg = Get-ChildItem -Path app_src -Filter package.json -Recurse | Where-Object { $_.FullName -notmatch 'node_modules' } | Select-Object -First 1
+          "APP_DIR=$($pkg.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Installa e compila
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: |
+          cd "$env:APP_DIR"
+          npm install --no-audit --no-fund
+          npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Piantina-exe
+          path: ${{ env.APP_DIR }}/dist/*.exe
